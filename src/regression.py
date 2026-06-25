@@ -324,8 +324,10 @@ def get_tree_estimators() -> dict:
             random_state=42,
             n_estimators=200,
             learning_rate=0.05,
-            max_depth=10,
-
+            max_depth=3,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_sate=RANDOM_STATE,
             n_jobs=-1,
         ),
         "LightGBM Regression": LGBMRegressor(
@@ -333,10 +335,13 @@ def get_tree_estimators() -> dict:
             n_estimators=200,
             num_leaves=31,
             learning_rate=0.05,
-            max_depth=7,
-            min_child_samples=20,
+            max_depth=-1,
+            min_child_samples=30,
             n_jobs=-1,
-            verbose=-1
+            verbose=-1,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_sate=RANDOM_STATE,
         )
     }
 
@@ -494,61 +499,67 @@ def save_validation_curves(X_train, y_train, X_test, y_test, output_dir: Path):
     output_dir.mkdir(exist_ok=True)
     
     experiments = [
+        # 1. DECISION TREE
         {
             "model_name": "Decision_Tree",
             "base_model": DecisionTreeRegressor(random_state=RANDOM_STATE),
             "param_name": "max_depth",
-            "param_values": list(range(1, 31)),
+            "param_values": [3, 5, 7, 10, 15],
             "display_name": "Decision Tree No Limit"
         },
+        
+        # 2. RANDOM FOREST
         {
             "model_name": "Random_Forest_n_estimators",
             "base_model": RandomForestRegressor(random_state=RANDOM_STATE, n_jobs=-1, max_depth=10),
             "param_name": "n_estimators",
-            "param_values": [10, 50, 100, 150, 200, 250, 300],
+            "param_values": [50, 100, 200, 300],
             "display_name": "Random Forest"
         },
         {
             "model_name": "Random_Forest_max_depth",
-            "base_model": RandomForestRegressor(random_state=RANDOM_STATE, n_jobs=-1, n_estimators=200),
+            "base_model": RandomForestRegressor(random_state=RANDOM_STATE, n_jobs=-1, n_estimators=100),
             "param_name": "max_depth",
-            "param_values": [1, 5, 10, 15, 20, 25, 30],
+            "param_values": [5,7, 10, 15],
             "display_name": "Random Forest"
         },
 
+        # 3. XGBOOST REGRESSION
         {
             "model_name": "XGBoost_n_estimators",
-            "base_model": XGBRegressor(random_state=RANDOM_STATE, learning_rate=0.05, max_depth=10, n_jobs=-1),
+            "base_model": XGBRegressor(random_state=RANDOM_STATE, learning_rate=0.05, max_depth=3, n_jobs=-1),
             "param_name": "n_estimators",
-            "param_values": [50, 100, 150, 200, 300, 400, 500],
+            "param_values": [50, 100, 150, 200, 300],
             "display_name": "XGBoost Regression"
         },
         {
             "model_name": "XGBoost_learning_rate",
-            "base_model": XGBRegressor(random_state=RANDOM_STATE, n_estimators=200, max_depth=10, n_jobs=-1),
+            "base_model": XGBRegressor(random_state=RANDOM_STATE, n_estimators=100, max_depth=3, n_jobs=-1),
             "param_name": "learning_rate",
             "param_values": [0.01, 0.05, 0.1, 0.15, 0.2, 0.3],
             "display_name": "XGBoost Regression"
         },
         {
-            "model_name": "LightGBM_num_leaves",
-            "base_model": LGBMRegressor(random_state=RANDOM_STATE, n_jobs=-1, verbose=-1, max_depth=10),
-            "param_name": "num_leaves",
-            "param_values": [20, 31, 40, 60, 80],
-            "display_name": "LightGBM Regression"
-        },
-        {
-            "model_name": "LightGBM_max_depth",
-            "base_model": LGBMRegressor(random_state=RANDOM_STATE, n_jobs=-1, verbose=-1),
+            "model_name": "XGBoost_max_depth",
+            "base_model": XGBRegressor(random_state=RANDOM_STATE, n_estimators=100, learning_rate=0.05, n_jobs=-1),
             "param_name": "max_depth",
-            "param_values": [3, 5, 7, 10, -1],
+            "param_values": [3, 5, 7, 10], 
+            "display_name": "XGBoost Regression"
+        },
+        
+        # 4. LIGHTGBM REGRESSION
+        {
+            "model_name": "LightGBM_num_leaves",
+            "base_model": LGBMRegressor(random_state=RANDOM_STATE, n_jobs=-1, verbose=-1, max_depth=-1),
+            "param_name": "num_leaves",
+            "param_values": [20, 31, 35, 40],
             "display_name": "LightGBM Regression"
         },
         {
             "model_name": "LightGBM_min_child_samples",
-            "base_model": LGBMRegressor(random_state=RANDOM_STATE, n_jobs=-1, verbose=-1, max_depth=10),
+            "base_model": LGBMRegressor(random_state=RANDOM_STATE, n_jobs=-1, verbose=-1, max_depth=-1, num_leaves=31),
             "param_name": "min_child_samples",
-            "param_values": [10, 20, 50, 100, 200],
+            "param_values": [10, 20, 50, 100],
             "display_name": "LightGBM Regression"
         }
     ]
@@ -676,9 +687,9 @@ def run_regression_experiment(data_path: Path, output_dir: Path):
     save_shap_summary_plot(lgbm_model, X_tr_lgbm, output_dir, model_name="LightGBM_Regression")
     save_feature_importance(lgbm_model, list(X_tr_lgbm.columns), output_dir, model_name="LightGBM_Regression")
     save_sample_predictions(lgbm_model, X_te_lgbm, y_test, output_dir)
-    # Learning curve & validation curve dùng tree preprocessor (nhất quán với tree models)
+    # Learning curve & validation curve khi nào cần hẵng thêm để chạy nhanh hơn
     #save_learning_curve_charts(X_train_tree, y_train, X_test_tree, y_test, output_dir)
-    save_validation_curves(X_train_tree, y_train, X_test_tree, y_test, output_dir)
+    #save_validation_curves(X_train_tree, y_train, X_test_tree, y_test, output_dir)
 
     print(f"\nĐã lưu kết quả vào thư mục {output_dir}/")
     return results_df, trained_models, X_train_lin, X_train_tree, y_train, X_test_lin, X_test_tree, y_test
