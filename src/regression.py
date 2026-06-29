@@ -41,15 +41,13 @@ NUMERIC_FEATURES = [
 # Chỉ dùng TRƯỚC khi encode — sau encode các cột này bị thay bằng dummies
 CAT_FEATURES_RAW = ["Gender", "Sport_Type", "Training_Type"]
 
-CAL_FEATURES = [
-    "Training_Load", "Sleep_Deficit", "ANS_ratio", "Subjective_index", "Strain_per_sleep",
-]
 TIME_FEATURES = [
     "HRV_dev", "Acute_load_3d",
 ]
 
-# Các feature muốn loại khỏi model (chỉ giữ lại 8 feature: HRV_ms, Energy_Level, Sleep_Duration_Hours, Stress_Level, Week, Mood_Score, Day, Muscle_Soreness)
+# Các feature muốn loại khỏi model 
 EXCLUDE_FEATURES = {
+    'Week', 'Gender', 'Training_Type', 'Caffeine_Intake_mg','Training_Duration_Min'
 
 }
 
@@ -327,7 +325,6 @@ def get_tree_estimators() -> dict:
             max_depth=3,
             subsample=0.8,
             colsample_bytree=0.8,
-            random_sate=RANDOM_STATE,
             n_jobs=-1,
         ),
         "LightGBM Regression": LGBMRegressor(
@@ -335,13 +332,12 @@ def get_tree_estimators() -> dict:
             n_estimators=200,
             num_leaves=31,
             learning_rate=0.05,
-            max_depth=-1,
-            min_child_samples=30,
+            max_depth=10,
+            min_child_samples=20, 
             n_jobs=-1,
             verbose=-1,
             subsample=0.8,
             colsample_bytree=0.8,
-            random_sate=RANDOM_STATE,
         )
     }
 
@@ -388,7 +384,7 @@ def save_comparison_chart(results_df: pd.DataFrame, output_dir: Path):
         plt.close()
 
 
-def save_feature_importance(model, feature_names: list, output_dir: Path, model_name="light_gbm"):
+def save_feature_importance(model, feature_names: list, output_dir: Path, model_name):
     output_dir.mkdir(exist_ok=True)
     fi_df = (
         pd.DataFrame({"Feature": feature_names, "Importance": model.feature_importances_})
@@ -401,7 +397,6 @@ def save_feature_importance(model, feature_names: list, output_dir: Path, model_
     plt.title(f"Top 15 đặc trưng quan trọng nhất — {model_name.replace('_', ' ').title()}")
     plt.tight_layout()
     plt.savefig(output_dir / f"{model_name}_feature_importance.png", dpi=150)
-    print("Đã lưu biểu đồ Feature Importance")
     plt.close()
 
 
@@ -415,33 +410,27 @@ def save_sample_predictions(model, X_test, y_test, output_dir: Path, n: int = 10
     }).to_csv(output_dir / "sample_predictions.csv", index=False)
 
 
-
-def save_shap_summary_plot(model, X_train: pd.DataFrame, output_dir: Path, model_name: str = "LGBM_Regressor"):
-    """
-    Vẽ và lưu biểu đồ SHAP Summary Plot cho các mô hình dạng Tree.
-    """
-    output_dir.mkdir(exist_ok=True)
-    
+def generate_shap_explanations(model, X_test: pd.DataFrame, output_dir: Path):
+    output_dir.mkdir(parents=True, exist_ok=True)
+    print("\n[SHAP] Đang tính toán tác động biên (SHAP values)...")
     explainer = shap.TreeExplainer(model)
-    shap_values = explainer.shap_values(X_train, check_additivity=False)
+    shap_values = explainer.shap_values(X_test)
 
-    plt.figure(figsize=(10, 6))
-    shap.summary_plot(shap_values, X_train, show=False)
-    
-    plt.title(f"SHAP Summary Plot — {model_name.replace('_', ' ').title()}")
+    plt.figure(figsize=(10, 8))
+    shap.summary_plot(shap_values, X_test, show=False)
+    plt.title("SHAP Feature Importance")
     plt.tight_layout()
-
-    plt.savefig(output_dir / f"{model_name}_shap_summary.png", dpi=150)
-    print("Đã lưu biểu đồ SHAP")
+    plt.savefig(output_dir / "shap_summary_plot.png", dpi=150, bbox_inches='tight')
     plt.close()
+    print(f"[SHAP] Đã lưu biểu đồ thành công vào {output_dir}/")
+    
     
     
 def save_learning_curve_charts(X_train, y_train, X_test, y_test, output_dir: Path):
-    """
-    Learning curve với shuffle index để tránh bias thời gian khi lấy subset nhỏ.
-    """
+    #Learning curve với shuffle index để tránh bias thời gian khi lấy subset nhỏ.
+
     output_dir.mkdir(exist_ok=True)
-    # FIX: shuffle trước để các subset nhỏ không chỉ chứa ngày đầu tiên
+
     shuffled_idx = np.random.RandomState(RANDOM_STATE).permutation(len(X_train))
     X_shuf = X_train.iloc[shuffled_idx].reset_index(drop=True)
     y_shuf = y_train.iloc[shuffled_idx].reset_index(drop=True)
@@ -510,13 +499,6 @@ def save_validation_curves(X_train, y_train, X_test, y_test, output_dir: Path):
         
         # 2. RANDOM FOREST
         {
-            "model_name": "Random_Forest_n_estimators",
-            "base_model": RandomForestRegressor(random_state=RANDOM_STATE, n_jobs=-1, max_depth=10),
-            "param_name": "n_estimators",
-            "param_values": [50, 100, 200, 300],
-            "display_name": "Random Forest"
-        },
-        {
             "model_name": "Random_Forest_max_depth",
             "base_model": RandomForestRegressor(random_state=RANDOM_STATE, n_jobs=-1, n_estimators=100),
             "param_name": "max_depth",
@@ -550,7 +532,7 @@ def save_validation_curves(X_train, y_train, X_test, y_test, output_dir: Path):
         # 4. LIGHTGBM REGRESSION
         {
             "model_name": "LightGBM_num_leaves",
-            "base_model": LGBMRegressor(random_state=RANDOM_STATE, n_jobs=-1, verbose=-1, max_depth=-1),
+            "base_model": LGBMRegressor(random_state=RANDOM_STATE, n_jobs=-1, verbose=-1, max_depth=-1,min_child_samples=20),
             "param_name": "num_leaves",
             "param_values": [20, 31, 35, 40],
             "display_name": "LightGBM Regression"
@@ -561,7 +543,7 @@ def save_validation_curves(X_train, y_train, X_test, y_test, output_dir: Path):
             "param_name": "min_child_samples",
             "param_values": [10, 20, 50, 100],
             "display_name": "LightGBM Regression"
-        }
+        },
     ]
     
     for exp in experiments:
@@ -682,11 +664,15 @@ def run_regression_experiment(data_path: Path, output_dir: Path):
     results_df.to_csv(output_dir / "model_results.csv", index=False)
 
     # 6. Lưu biểu đồ & kết quả
-    lgbm_model, X_tr_lgbm, X_te_lgbm = trained_models["LightGBM Regression"]
+    # SHAP + Feature Importance + save sample predictions luôn dùng model tốt nhất (có test RMSE thấp nhất) trong nhóm tree (LightGBM hoặc XGBoost)
+    best_tree_model_name = results_df.iloc[0]["Model"]
+    best_tree_model, X_tr_best, X_te_best = trained_models[best_tree_model_name]
+    print(f"\n[Feature Importance & SHAP] Sử dụng model: {best_tree_model_name}")
+
     save_comparison_chart(results_df, output_dir)
-    save_shap_summary_plot(lgbm_model, X_tr_lgbm, output_dir, model_name="LightGBM_Regression")
-    save_feature_importance(lgbm_model, list(X_tr_lgbm.columns), output_dir, model_name="LightGBM_Regression")
-    save_sample_predictions(lgbm_model, X_te_lgbm, y_test, output_dir)
+    save_feature_importance(best_tree_model, list(X_tr_best.columns), output_dir, model_name=best_tree_model_name)
+    generate_shap_explanations(best_tree_model, X_te_best, output_dir)
+    #save_sample_predictions(best_tree_model, X_te_best, y_test, output_dir)
     # Learning curve & validation curve khi nào cần hẵng thêm để chạy nhanh hơn
     #save_learning_curve_charts(X_train_tree, y_train, X_test_tree, y_test, output_dir)
     #save_validation_curves(X_train_tree, y_train, X_test_tree, y_test, output_dir)
